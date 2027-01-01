@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { isLoginInProgress, loginWithDeviceFlow, refreshSessionIfNeeded } from './auth.js';
-import { executeCommand, listAllCommands } from './api.js';
+import { executeCommand, listAllCommands, readMenuDesignPrompt, uploadMenuDesign, type ApiResult } from './api.js';
 import { apiKey, BASE_URL, getAuthHeaders, isLoggedIn, readConfig } from './config.js';
 
 process.on('uncaughtException', (err) => {
@@ -37,6 +37,15 @@ async function waitForLogin(ms: number): Promise<boolean> {
         await new Promise((r) => setTimeout(r, 1000));
     }
     return isLoggedIn();
+}
+
+/** What to tell the agent when there is no login to work with; undefined when there is. */
+async function whyNotLoggedIn(): Promise<string | undefined> {
+    // If login is in progress, wait up to 30s for the token
+    if (!isLoggedIn() && isLoginInProgress() && !(await waitForLogin(30_000))) {
+        return `Login is still in progress. Please complete login in your browser first.`;
+    }
+    return (await refreshSessionIfNeeded()) ? undefined : `Not logged in. Call the 'login' tool first.`;
 }
 
 // ── Tools ──────────────────────────────────────────────────────────────────────
@@ -95,19 +104,55 @@ server.registerTool(
         },
     },
     async ({ command }) => {
-        // If login is in progress, wait up to 30s for the token
-        if (!isLoggedIn() && isLoginInProgress()) {
-            const loggedIn = await waitForLogin(30_000);
-            if (!loggedIn) {
-                return text(`Login is still in progress. Please complete login in your browser first.`);
-            }
-        }
-
-        if (!(await refreshSessionIfNeeded())) {
-            return text(`Not logged in. Call the 'login' tool first.`);
-        }
-
+        const notReady = await whyNotLoggedIn();
+        if (notReady) return text(notReady);
         const result = await executeCommand(command);
+        return result.ok ? json(result.data) : error(result.error);
+    },
+);
+
+// The ids become part of an address, so they can only be ids.
+const uyaroId = z.string().regex(/^[0-9a-f]{18}$/i);
+const menuStore = {
+    merchantId: uyaroId.describe('The merchant id'),
+    storeId: uyaroId.describe('The store id; every store has its own menu page'),
+};
+
+server.registerTool(
+    'menu_design_prompt',
+    {
+        description:
+            "Read how to design a store's own guest menu page (the page guests open from the QR code): the slots for live data, " +
+            "what is allowed, an example, and the store's menu as sample data. Always call this before writing a design. " +
+            'The owner switches the feature on in the dashboard, under Settings > Features.',
+        inputSchema: menuStore,
+    },
+    async (store) => {
+        const notReady = await whyNotLoggedIn();
+        if (notReady) return text(notReady);
+        const result: ApiResult = await readMenuDesignPrompt(store);
+        if (!result.ok) return error(result.error);
+        const { prompt } = result.data as { prompt?: unknown };
+        return typeof prompt === 'string' ? text(prompt) : json(result.data);
+    },
+);
+
+server.registerTool(
+    'menu_design_upload',
+    {
+        description:
+            "Upload a design of a store's guest menu page, written by the rules of menu_design_prompt. It is checked and kept as a draft; " +
+            'guests see nothing yet. If it is refused, the answer lists what to correct by line: correct it and upload again. ' +
+            'Then ask the user to look at it in the dashboard, under QR Menu, and publish it there. Only a person can publish.',
+        inputSchema: {
+            ...menuStore,
+            html: z.string().describe('The whole design: one <style>, then the HTML'),
+        },
+    },
+    async ({ html, ...store }) => {
+        const notReady = await whyNotLoggedIn();
+        if (notReady) return text(notReady);
+        const result = await uploadMenuDesign(store, html);
         return result.ok ? json(result.data) : error(result.error);
     },
 );

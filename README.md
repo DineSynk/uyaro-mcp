@@ -79,13 +79,15 @@ The key takes the place of a saved login while it is set. It is read from the en
 | `login` | Browser-based OAuth login. Shows URL + code. Token saved automatically. Not needed when `UYARO_API_KEY` is set. |
 | `run_command` | Run any CLI command: `"customers read --id=abc"`, `"orders create ..."` |
 | `get_docs` | Domain documentation — concepts, workflows, constraints. Call before operating a new domain. |
+| `menu_design_prompt` | How to design a store's own guest menu page, with its menu as sample data. |
+| `menu_design_upload` | Checks such a design and keeps it as a draft. A person publishes it in the dashboard. |
 | `list_commands` | All available commands grouped by domain, generated live from the API spec. |
 
 ## How it works
 
 The plugin bundles:
 - A `/uyaro` **skill** (`.claude-plugin` system) that guides Claude through the login → explore → operate flow
-- An **MCP server** (`@uyaro/mcp` on npm) that exposes the four tools above
+- An **MCP server** (`@uyaro/mcp` on npm) that exposes the tools above
 - The MCP server calls the Uyaro production API at `https://v2.api.kioskade.com`
 
 Tokens are stored at `~/.config/dinesynk/config.json`. Login once, use everywhere.
