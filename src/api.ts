@@ -283,6 +283,11 @@ export async function executeCommand(command: string): Promise<ApiResult> {
     // Execute HTTP request
     const qs = queryParams.toString();
     const url = `${BASE_URL}${resolvedPath}${qs ? '?' + qs : ''}`;
+    return send(method, url, body, operation);
+}
+
+/** One request, with the answer's envelope opened. */
+async function send(method: string, url: string, body: Record<string, unknown>, operation: TOpenApiOperation): Promise<ApiResult> {
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...getAuthHeaders(),
@@ -325,6 +330,19 @@ export async function executeCommand(command: string): Promise<ApiResult> {
 
     return { ok: true, data };
 }
+
+// ── A café's own menu page ──────────────────────────────────────────────────
+
+export type TMenuStore = { merchantId: string; storeId: string };
+
+const designsUrl = ({ merchantId, storeId }: TMenuStore) =>
+    `${BASE_URL}/menus/designs/${encodeURIComponent(merchantId)}/${encodeURIComponent(storeId)}`;
+
+/** The rules, an example and the store's menu as sample text. */
+export const readMenuDesignPrompt = (store: TMenuStore): Promise<ApiResult> => send('GET', `${designsUrl(store)}/prompt`, {}, {});
+
+/** A draft. Publishing is for a person in the dashboard; the API refuses it here. */
+export const uploadMenuDesign = (store: TMenuStore, html: string): Promise<ApiResult> => send('POST', designsUrl(store), { html }, {});
 
 // ── List all commands (for list_commands tool) ──────────────────────────────
 

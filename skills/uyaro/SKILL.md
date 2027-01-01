@@ -102,6 +102,13 @@ run_command("terminals list --merchantId=x")
 run_command("reports list --merchantId=x --storeId=y")
 ```
 
+### A café's own menu page
+
+To design the page guests open from the QR code:
+1. `menu_design_prompt({ merchantId, storeId })` gives the rules, an example and the menu. Ask the user about the look first.
+2. `menu_design_upload({ merchantId, storeId, html })` checks the design and keeps it as a draft. If it is refused, correct the lines it names and upload again.
+3. Tell the user to open the dashboard, look at the draft under QR Menu, and publish it there. You cannot publish it.
+
 ---
 
 ## Critical constraints
